@@ -4,80 +4,106 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Session;
 
 class AuthController extends Controller
 {
     /**
-     * Menampilkan halaman login admin
+     * MENAMPILKAN HALAMAN LOGIN ADMIN
      */
     public function showLogin()
     {
-        // Jika sudah login, jangan biarkan ke halaman login lagi, lempar ke dashboard
         if (Auth::check()) {
             return $this->redirectUserByRole(Auth::user());
         }
-
         return view('admin.login');
     }
 
     /**
-     * Proses Login Admin
+     * PROSES LOGIN ADMIN
      */
-public function login(Request $request): RedirectResponse
+public function login(Request $request)
 {
-    // 1. Validasi standar
     $request->validate([
         'email' => 'required|email',
         'password' => 'required',
+        'role' => 'required'
     ]);
 
-    // 2. Coba login tanpa syarat 'status'
-    if (Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
-        $request->session()->regenerate();
-        return $this->redirectUserByRole(Auth::user());
+    $credentials = $request->only('email', 'password');
+
+    // Cek apakah user ada dan rolenya sesuai
+    if (Auth::attempt($credentials)) {
+        $user = Auth::user();
+
+        if ($user->role === $request->role) {
+            return redirect()->intended('/admin/dashboard')->with('success', 'Login berhasil!');
+        } else {
+            Auth::logout();
+            return back()->with('error', 'Role yang dipilih tidak sesuai dengan akun Anda.');
+        }
     }
 
-    // 3. Jika gagal, kirim pesan error yang jelas
-    return back()->with('error', 'Email atau Password salah!');
+    return back()->with('error', 'Email atau password salah.');
 }
 
     /**
-     * Helper Fungsi untuk mengarahkan User berdasarkan Role
+     * MENAMPILKAN HALAMAN LOGIN MAHASISWA
      */
-    private function redirectUserByRole($user): RedirectResponse
+    public function showLoginMahasiswa()
     {
-        if ($user->role === 'super_admin' || $user->role === 'admin_lab') {
-            return redirect()->intended(route('admin.dashboard'));
+        if (session()->has('user_type') && session('user_type') === 'mahasiswa') {
+            return redirect('/dashboard-mahasiswa');
         }
-
-        return redirect()->intended('/admin/dashboard');
+        return view('guest.mybioproses');
     }
 
     /**
-     * Proses Logout Bersama (Clear Session & Redirect Sesuai Asal)
+     * PROSES LOGIN MAHASISWA (INTEGRASI API CIS)
      */
+    public function loginMahasiswa(Request $request)
+    {
+        $request->validate(['username' => 'required', 'password' => 'required']);
+
+        try {
+            $response = Http::withoutVerifying()->asForm()->post('https://cis-dev.del.ac.id/api/jwt-api/do-auth', [
+                'username' => $request->username,
+                'password' => $request->password,
+            ]);
+
+            if ($response->successful()) {
+                $user = $response->json(); 
+                $request->session()->put([
+                    'user_data' => [
+                        'nim'   => $request->username,
+                        'nama'  => $user['nama'] ?? 'Mahasiswa', 
+                        'prodi' => $user['prodi'] ?? 'Teknik Bioproses'
+                    ],
+                    'user_type' => 'mahasiswa'
+                ]);
+
+                return redirect('/dashboard-mahasiswa')->with('success', 'Selamat datang, ' . ($user['nama'] ?? 'Mahasiswa') . '!');
+            }
+            return back()->with('error', 'Login gagal: Username atau Password salah.');
+        } catch (\Exception $e) {
+            return back()->with('error', 'Gagal terhubung ke sistem CIS.');
+        }
+    }
+
     public function logout(Request $request): RedirectResponse
     {
-        // Cek dulu apakah yang sedang logout ini sebelumnya adalah Mahasiswa MyBioproses
-        $isMahasiswa = $request->session()->get('user_type') === 'mahasiswa';
-
         Auth::logout();
-        
-        // Membersihkan semua data di sesi (termasuk session 'user_type' milik mahasiswa)
+        $request->session()->flush(); 
         $request->session()->invalidate();
-        
-        // Membuat token sesi baru agar tidak bisa dipakai ulang
         $request->session()->regenerateToken();
 
-        // JALUR PENGALIHAN SETELAH LOGOUT:
-        if ($isMahasiswa) {
-            // Jika mahasiswa yang logout, kembalikan ke beranda utama
-            return redirect('/')->with('success', 'Sesi MyBioproses Anda telah berakhir secara aman.');
-        }
+        // Selalu redirect ke beranda setelah logout
+        return redirect('/')->with('success', 'Anda telah berhasil logout.');
+    }
 
-        // Jika admin yang logout, kembalikan ke halaman form login admin
-        return redirect('/login')->with('success', 'Sesi Admin Anda telah berakhir secara aman.');
+    private function redirectUserByRole($user): RedirectResponse
+    {
+        return redirect()->intended('/admin/dashboard');
     }
 }
