@@ -9,9 +9,6 @@ use Illuminate\Http\RedirectResponse;
 
 class AuthController extends Controller
 {
-    /**
-     * MENAMPILKAN HALAMAN LOGIN ADMIN
-     */
     public function showLogin()
     {
         if (Auth::check()) {
@@ -20,48 +17,54 @@ class AuthController extends Controller
         return view('admin.login');
     }
 
-    /**
-     * PROSES LOGIN ADMIN
-     */
-public function login(Request $request)
-{
-    $request->validate([
-        'email' => 'required|email',
-        'password' => 'required',
-        'role' => 'required'
-    ]);
+    public function login(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'password' => 'required',
+            'role' => 'required' 
+        ]);
 
-    $credentials = $request->only('email', 'password');
+        if (Auth::attempt($request->only('email', 'password'))) {
+            $user = Auth::user();
 
-    // Cek apakah user ada dan rolenya sesuai
-    if (Auth::attempt($credentials)) {
-        $user = Auth::user();
+            // Pengecekan ketat: Role user di DB harus sama dengan yang dipilih di form
+            if ($user->role === $request->role) {
+                return $this->redirectUserByRole($user);
+            }
 
-        if ($user->role === $request->role) {
-            return redirect()->intended('/admin/dashboard')->with('success', 'Login berhasil!');
-        } else {
+            // Jika role tidak cocok, paksa logout agar tidak tercampur sesi
             Auth::logout();
-            return back()->with('error', 'Role yang dipilih tidak sesuai dengan akun Anda.');
+            $request->session()->invalidate();
+            return back()->with('error', 'Akses tidak sesuai dengan role akun Anda.');
         }
+
+        return back()->with('error', 'Email atau password salah.');
     }
 
-    return back()->with('error', 'Email atau password salah.');
-}
+    private function redirectUserByRole($user)
+    {
+        if ($user->role === 'admin_lab') {
+            return redirect()->route('adminlab.dashboard');
+        } elseif ($user->role === 'super_admin') {
+            return redirect()->route('admin.dashboard');
+        }
+        
+        Auth::logout();
+        return redirect('/login')->with('error', 'Role tidak valid.');
+    }
 
     /**
-     * MENAMPILKAN HALAMAN LOGIN MAHASISWA
+     * LOGIN MAHASISWA
      */
     public function showLoginMahasiswa()
     {
         if (session()->has('user_type') && session('user_type') === 'mahasiswa') {
-            return redirect('/dashboard-mahasiswa');
+            return redirect()->route('mahasiswa.dashboard');
         }
         return view('guest.mybioproses');
     }
 
-    /**
-     * PROSES LOGIN MAHASISWA (INTEGRASI API CIS)
-     */
     public function loginMahasiswa(Request $request)
     {
         $request->validate(['username' => 'required', 'password' => 'required']);
@@ -82,8 +85,7 @@ public function login(Request $request)
                     ],
                     'user_type' => 'mahasiswa'
                 ]);
-
-                return redirect('/dashboard-mahasiswa')->with('success', 'Selamat datang, ' . ($user['nama'] ?? 'Mahasiswa') . '!');
+                return redirect()->route('mahasiswa.dashboard')->with('success', 'Selamat datang!');
             }
             return back()->with('error', 'Login gagal: Username atau Password salah.');
         } catch (\Exception $e) {
@@ -98,12 +100,6 @@ public function login(Request $request)
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        // Selalu redirect ke beranda setelah logout
         return redirect('/')->with('success', 'Anda telah berhasil logout.');
-    }
-
-    private function redirectUserByRole($user): RedirectResponse
-    {
-        return redirect()->intended('/admin/dashboard');
     }
 }

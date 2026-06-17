@@ -20,8 +20,8 @@ use App\Http\Controllers\Admin\LabController;
 use App\Http\Controllers\Admin\DocumentArchiveController;
 use App\Http\Controllers\Admin\FacilityController;
 use App\Http\Controllers\Admin\SubjectController;
+use App\Http\Controllers\Admin\AdminLabController;
 use App\Http\Controllers\Mahasiswa\PeminjamanController;
-use App\Http\Controllers\Admin\AdminLabController; // Pastikan controller ini sudah ada
 
 // ========================================================
 // 1. JALUR PUBLIK (GUEST)
@@ -45,16 +45,17 @@ Route::get('/beasiswa', [PublicController::class, 'beasiswa'])->name('public.bea
 Route::get('/testimoni-alumni/{id}', [PublicController::class, 'showTestimonial'])->name('public.testimoni.show');
 Route::get('/peminjaman-alat', [PublicController::class, 'peminjamanAlat'])->name('public.peminjaman');
 
-// Login Mahasiswa
+// ========================================================
+// 2. JALUR MAHASISWA
+// ========================================================
 Route::get('/mybioproses-login', [AuthController::class, 'showLoginMahasiswa'])->name('mahasiswa.login');
 Route::post('/mybioproses-login', [AuthController::class, 'loginMahasiswa'])->name('mybioproses.login.submit');
-
-// Dashboard Mahasiswa
 Route::get('/dashboard-mahasiswa', [PeminjamanController::class, 'index'])->name('mahasiswa.dashboard');
 Route::get('/peminjaman-alat/form', [PeminjamanController::class, 'showForm'])->name('mahasiswa.peminjaman.form');
-Route::post('/cetak-form', [PeminjamanController::class, 'cetakForm'])->name('mahasiswa.cetak-form');
+Route::post('/peminjaman-alat/form', [PeminjamanController::class, 'cetakForm'])->name('mahasiswa.peminjaman.store');
+Route::get('/peminjaman-alat/status', [PeminjamanController::class, 'statusLog'])->name('mahasiswa.peminjaman.status');
+Route::get('/peminjaman-alat/download/{id}', [PeminjamanController::class, 'downloadForm'])->name('mahasiswa.peminjaman.download');
 
-// Logout
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // ========================================================
@@ -66,19 +67,29 @@ Route::middleware(['guest'])->group(function () {
 });
 
 // ========================================================
-// 4. JALUR ADMIN (WAJIB LOGIN & SESUAI ROLE)
+// 4. JALUR ADMIN (WAJIB LOGIN)
 // ========================================================
 Route::middleware(['auth', 'role:super_admin,admin_lab'])->prefix('admin')->group(function () {
-    
-    // Dashboard untuk semua admin
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('admin.dashboard');
 
-    // Akses khusus Super Admin
+    Route::middleware(['role:admin_lab'])->group(function () {
+        Route::get('/lab-dashboard', [AdminLabController::class, 'index'])->name('adminlab.dashboard');
+        Route::resource('tools', ToolController::class);
+        
+        // Menggunakan BorrowingController untuk update status
+        Route::resource('borrowings', BorrowingController::class)->names([
+            'index'   => 'adminlab.index',
+            'destroy' => 'adminlab.destroy',
+        ]);
+        
+        // Rute untuk update status dari dashboard admin
+        Route::patch('/borrowings/{borrowing}/update-status', [BorrowingController::class, 'update'])->name('adminlab.updateStatus');
+    });
+
     Route::middleware(['role:super_admin'])->group(function () {
         Route::resource('profiles', ProfileController::class);
         Route::resource('lecturers', LecturerController::class);
         Route::resource('news', NewsController::class);
-        Route::resource('news_categories', NewsCategoryController::class); 
         Route::resource('achievements', AchievementController::class);
         Route::resource('labs', LabController::class);
         Route::resource('students', StudentController::class);
@@ -87,20 +98,10 @@ Route::middleware(['auth', 'role:super_admin,admin_lab'])->prefix('admin')->grou
         Route::resource('facilities', FacilityController::class);
         Route::resource('curriculums', CurriculumController::class);
         Route::resource('subjects', SubjectController::class);
+        Route::resource('cooperations', CooperationController::class)->names('cooperations');
         Route::post('/curriculums/{curriculum}/semester/{semester}', [CurriculumController::class, 'updateSemester'])->name('curriculums.updateSemester');
-
-Route::resource('admin/cooperations', App\Http\Controllers\Admin\CooperationController::class)
-    ->names('cooperations');
-        });
-
-    // Akses khusus Admin Lab (Persetujuan Peminjaman)
-    Route::middleware(['role:admin_lab'])->group(function () {
-        Route::resource('tools', ToolController::class);
-        Route::resource('borrowings', BorrowingController::class);
-        // Tambahkan rute khusus persetujuan laboran di sini nanti
     });
 
-    // Resource yang bisa diakses keduanya (jika diperlukan)
     Route::resource('document_archives', DocumentArchiveController::class);
     Route::get('/document_archives/{documentArchive}/download', [DocumentArchiveController::class, 'download'])->name('document_archives.download');
     Route::post('/upload-image', [App\Http\Controllers\UploadController::class, 'upload'])->name('ckeditor.upload');

@@ -3,31 +3,49 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Borrowing; // Import model peminjaman
 use Illuminate\Http\Request;
-use App\Models\Borrowing; // Sesuaikan dengan nama model peminjaman Anda
 
 class AdminLabController extends Controller
 {
-    // Menampilkan daftar peminjaman yang menunggu (pending)
     public function index()
     {
-        $borrowings = Borrowing::where('status', 'Pending')->get();
-        return view('admin.lab.peminjaman', compact('borrowings'));
+        // Hitung total peminjaman berdasarkan status untuk mengisi kotak counter dashboard
+        $countPending = Borrowing::where('status', 'menunggu')->count();
+        $countActive = Borrowing::where('status', 'disetujui')->count();
+
+        // Diubah menjadi $borrowings agar cocok dengan @forelse($borrowings as $b) di file blade kamu
+        $borrowings = Borrowing::where('status', 'menunggu')
+                               ->orderBy('created_at', 'desc')
+                               ->take(5)
+                               ->get();
+
+        // Memanggil view langsung ke folder views/adminlab/dashboard_adminlab.blade.php
+        return view('adminlab.dashboard_adminlab', compact('countPending', 'countActive', 'borrowings'));
     }
 
-    // Aksi untuk menyetujui atau menolak
-    public function updateStatus(Request $request, $id)
-    {
-        $request->validate([
-            'status' => 'required|in:Dipinjam,Ditolak',
-            'catatan' => 'nullable|string'
-        ]);
+    // Fungsi aksi ketika admin mengklik tombol Setujui / Tolak
+public function updateStatus(Request $request, $id)
+{
+    $request->validate(['status' => 'required|in:disetujui,ditolak']);
+    
+    $borrowing = \App\Models\Borrowing::findOrFail($id);
+    $tool = \App\Models\Tool::findOrFail($borrowing->tool_id);
 
-        $borrowing = Borrowing::findOrFail($id);
+    // Jika admin menyetujui
+    if ($request->status == 'disetujui' && $borrowing->status !== 'disetujui') {
+        // Cek apakah stok masih ada
+        if ($tool->quantity_available > 0) {
+            $tool->decrement('quantity_available'); // Kurangi stok
+            $borrowing->status = 'disetujui';
+        } else {
+            return back()->with('error', 'Stok alat tidak mencukupi!');
+        }
+    } else {
         $borrowing->status = $request->status;
-        $borrowing->catatan_laboran = $request->catatan;
-        $borrowing->save();
-
-        return redirect()->back()->with('success', 'Status berhasil diperbarui!');
     }
+
+    $borrowing->save();
+    return back()->with('success', 'Status berhasil diperbarui!');
+}
 }

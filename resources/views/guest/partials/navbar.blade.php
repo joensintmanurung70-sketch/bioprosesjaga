@@ -139,21 +139,28 @@
         <ul class="bp-drop">
           <li><a class="bp-drop-item" href="{{ route('public.labs') }}">Unit Laboratorium</a></li>
           <li><a class="bp-drop-item" href="{{ route('public.facilities') }}">Ruangan & Sarana</a></li>
-          {{-- Menu Peminjaman Muncul Jika Mahasiswa Login --}}
           @if(session()->has('user_type') && session('user_type') === 'mahasiswa')
             <li><a class="bp-drop-item" href="{{ route('mahasiswa.dashboard') }}" style="color: var(--teal); font-weight: 700;">Peminjaman Alat</a></li>
+            <li><a class="bp-drop-item" href="{{ route('mahasiswa.peminjaman.status') }}">Cek Status</a></li>
           @endif
         </ul>
       </li>
 
       <li><a class="bp-nav-link" href="{{ route('public.archives') }}">Dokumen</a></li>
 
-{{-- AUTH SECTION --}}
 @if(session()->has('user_type') && session('user_type') === 'mahasiswa')
-    <li><span class="bp-nav-link" style="color: var(--forest); font-weight: 600; cursor: default;">Halo, {{ session('user_data')['nama'] ?? 'Mahasiswa' }}</span></li>
+    <li><span class="bp-nav-link" style="color: var(--forest); font-weight: 600;">Halo, {{ session('user_data')['nama'] ?? 'Mahasiswa' }}</span></li>
     <li>
         <a class="bp-btn-login" href="#" onclick="event.preventDefault(); document.getElementById('logout-form').submit();" style="background: #991b1b;">LOGOUT</a>
         <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">@csrf</form>
+    </li>
+@elseif(Auth::check())
+    <li><a class="bp-btn-mybio" href="{{ route('admin.dashboard') }}">DASHBOARD</a></li>
+    <li>
+        <form action="{{ route('logout') }}" method="POST">
+            @csrf
+            <button type="submit" class="bp-btn-login" style="background: #991b1b; border: none; cursor: pointer;">LOGOUT</button>
+        </form>
     </li>
 @else
     <li class="bp-btn-mybio"><a href="{{ route('mahasiswa.login') }}">MyBioproses</a></li>
@@ -162,8 +169,6 @@
     </ul>
   </div>
 </nav>
-
-
 
 <script>
 (function () {

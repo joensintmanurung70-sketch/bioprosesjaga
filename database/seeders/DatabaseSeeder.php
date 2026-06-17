@@ -1,63 +1,41 @@
 <?php
 
-namespace Database\Seeders;
+namespace App\Http\Controllers\Admin;
 
-use Illuminate\Database\Seeder;
-use App\Models\User;
-use App\Models\Hero;
-use App\Models\NewsCategory;
+use App\Http\Controllers\Controller;
+use App\Models\Borrowing; // Import model peminjaman
+use Illuminate\Http\Request;
 
-class DatabaseSeeder extends Seeder
+class AdminLabController extends Controller
 {
-    public function run(): void
+    public function index()
     {
-        // 1. Jalankan UserSeeder dulu untuk membuat akun admin
-        $this->call([
-            UserSeeder::class,
+        // Hitung total peminjaman berdasarkan status untuk mengisi kotak counter dashboard
+        // Variabel disesuaikan dengan template blade yang memanggil $countPending
+        $countPending = Borrowing::where('status', 'menunggu')->count();
+        $countBorrowed = Borrowing::where('status', 'disetujui')->count();
+
+        // Ambil data antrean terbaru untuk ditampilkan pada tabel dashboard admin lab
+        $recentBorrowings = Borrowing::where('status', 'menunggu')
+                                     ->orderBy('created_at', 'desc')
+                                     ->take(5)
+                                     ->get();
+
+        // Kirim semua variabel ke view dashboard admin lab yang benar (adminlab.dashboard_adminlab)
+        return view('admin.adminlab.dashboard_adminlab', compact('countPending', 'countBorrowed', 'recentBorrowings'));
+    }
+
+    // Fungsi aksi ketika admin mengklik tombol Setujui / Tolak
+    public function updateStatus(Request $request, $id)
+    {
+        $request->validate([
+            'status' => 'required|in:disetujui,ditolak'
         ]);
 
-        // 2. Ambil data admin yang baru saja dibuat
-        $admin = User::where('email', 'admin@del.ac.id')->first();
+        $borrowing = Borrowing::findOrFail($id);
+        $borrowing->status = $request->status;
+        $borrowing->save();
 
-        // 3. Buat Hero dengan menyertakan 'created_by'
-        Hero::updateOrCreate(
-            ['id' => 1],
-            [
-                'title'      => 'Selamat Datang di Teknik Bioproses',
-                'subtitle'   => 'Mengembangkan Teknologi Berbasis Hayati.',
-                'video_url'  => '', 
-                'active'     => 1,
-                'created_by' => $admin->id, // INI PERBAIKANNYA
-            ]
-        );
-
-        // 4. Buat Kategori (Jika di tabel kategori juga ada created_by, tambahkan juga)
-        $categories = ['Kegiatan', 'Prestasi', 'Akademik', 'Pengumuman'];
-        foreach ($categories as $cat) {
-            NewsCategory::updateOrCreate(
-                ['name' => $cat],
-                [
-                    'active'     => 1, 
-                    'created_by' => $admin->id // Tambahkan juga di sini jika perlu
-                ]
-            );
-        }
-
-        // Di dalam function run() DatabaseSeeder.php
-
-// 1. Ambil ID admin dulu (seperti sebelumnya)
-$admin = \App\Models\User::where('email', 'admin@del.ac.id')->first();
-
-// 2. Buat data Kurikulum dasar
-\App\Models\Curriculum::updateOrCreate(
-    ['id' => 1],
-    [
-        'name' => 'Kurikulum Proyeksi 2024-2028',
-        'active' => 1,
-        'created_by' => $admin->id
-    ]
-);
-
-        $this->command->info('Database berhasil di-seed tanpa error!');
+        return redirect()->back()->with('success', 'Status peminjaman berhasil diperbarui!');
     }
 }
